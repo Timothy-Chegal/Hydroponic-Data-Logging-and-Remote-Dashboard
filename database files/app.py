@@ -23,7 +23,7 @@ def api_data():
     rows = query_db("""
         SELECT timestamp, air_temp_c, humidity_pct, water_temp_c, light_pct, power_voltage, power_ok
         FROM sensor_readings
-        ORDER BY id DESC LIMIT 40
+        ORDER BY id DESC LIMIT 80
     """)
     history = [dict(r) for r in reversed(rows)]
     latest = history[-1] if history else None
