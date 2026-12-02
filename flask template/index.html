@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hydroponics Monitor</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; }
+        h1 { margin-top: 0; font-size: 1.5rem; color: #38bdf8; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 24px; }
+        .card { background: #1e293b; border-radius: 10px; padding: 16px; border: 1px solid #334155; }
+        .card .label { font-size: 0.85rem; color: #94a3b8; }
+        .card .val { font-size: 1.6rem; font-weight: 700; margin-top: 6px; }
+        .ok { color: #4ade80; }
+        .alert { color: #f87171; }
+        .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 24px; }
+        .chart-box { background: #1e293b; border-radius: 10px; padding: 16px; border: 1px solid #334155; }
+        table { width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 10px; overflow: hidden; }
+        th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid #334155; font-size: 0.9rem; }
+        th { background: #020617; color: #94a3b8; }
+        .badge-CRITICAL { color: #f87171; font-weight: bold; }
+        .badge-WARNING { color: #fbbf24; font-weight: bold; }
+        .badge-INFO { color: #38bdf8; }
+    </style>
+</head>
+<body>
+    <h1>Hydroponic System Dashboard</h1>
+
+    <div class="grid">
+        <div class="card"><div class="label">Water Temp (A0)</div><div class="val" id="water_temp">-- °C</div></div>
+        <div class="card"><div class="label">Air Temp (DHT11)</div><div class="val" id="air_temp">-- °C</div></div>
+        <div class="card"><div class="label">Humidity (DHT11)</div><div class="val" id="humidity">-- %</div></div>
+        <div class="card"><div class="label">Light Level (A1)</div><div class="val" id="light">-- %</div></div>
+        <div class="card"><div class="label">Mains Power (A2)</div><div class="val" id="power">--</div></div>
+    </div>
+
+    <div class="charts">
+        <div class="chart-box"><canvas id="tempChart"></canvas></div>
+        <div class="chart-box"><canvas id="envChart"></canvas></div>
+    </div>
+
+    <h3>Recent Events & Alerts</h3>
+    <table>
+        <thead><tr><th>Timestamp</th><th>Type</th><th>Severity</th><th>Message</th></tr></thead>
+        <tbody id="eventTable"></tbody>
+    </table>
+
+    <script>
+        const tempChart = new Chart(document.getElementById('tempChart'), {
+            type: 'line',
+            data: { labels: [], datasets: [
+                { label: 'Water Temp (°C)', data: [], borderColor: '#38bdf8', tension: 0.25 },
+                { label: 'Air Temp (°C)', data: [], borderColor: '#fb923c', tension: 0.25 }
+            ]},
+            options: { responsive: true, scales: { x: { display: false } } }
+        });
+
+        const envChart = new Chart(document.getElementById('envChart'), {
+            type: 'line',
+            data: { labels: [], datasets: [
+                { label: 'Humidity (%)', data: [], borderColor: '#4ade80', tension: 0.25 },
+                { label: 'Light (%)', data: [], borderColor: '#facc15', tension: 0.25 }
+            ]},
+            options: { responsive: true, scales: { x: { display: false } } }
+        });
+
+        async function refreshDashboard() {
+            const res = await fetch('/api/data');
+            const data = await res.json();
+
+            if (data.latest) {
+                const l = data.latest;
+                document.getElementById('water_temp').textContent = (l.water_temp_c ?? '--') + ' °C';
+                document.getElementById('air_temp').textContent = (l.air_temp_c ?? '--') + ' °C';
+                document.getElementById('humidity').textContent = (l.humidity_pct ?? '--') + ' %';
+                document.getElementById('light').textContent = (l.light_pct ?? '--') + ' %';
+                const pEl = document.getElementById('power');
+                pEl.textContent = l.power_ok ? `OK (${l.power_voltage}V)` : `LOSS (${l.power_voltage}V)`;
+                pEl.className = 'val ' + (l.power_ok ? 'ok' : 'alert');
+            }
+
+            const labels = data.history.map(r => r.timestamp.split(' ')[1]);
+            tempChart.data.labels = labels;
+            tempChart.data.datasets[0].data = data.history.map(r => r.water_temp_c);
+            tempChart.data.datasets[1].data = data.history.map(r => r.air_temp_c);
+            tempChart.update('none');
+
+            envChart.data.labels = labels;
+            envChart.data.datasets[0].data = data.history.map(r => r.humidity_pct);
+            envChart.data.datasets[1].data = data.history.map(r => r.light_pct);
+            envChart.update('none');
+
+            const tbody = document.getElementById('eventTable');
+            tbody.innerHTML = data.events.map(e => `
+                <tr>
+                    <td>${e.timestamp}</td>
+                    <td>${e.event_type}</td>
+                    <td class="badge-${e.severity}">${e.severity}</td>
+                    <td>${e.message}</td>
+                </tr>
+            `).join('');
+        }
+
+        refreshDashboard();
+        setInterval(refreshDashboard, 5000);
+    </script>
+</body>
+</html>
