@@ -11,7 +11,7 @@ from adafruit_ads7830.analog_in import AnalogIn
 
 # CONFIGURATION & PIN MAPPING
 DB_FILE = "hydroponics.db"
-POLL_INTERVAL_SEC = 5.0
+POLL_INTERVAL_SEC = 2.0
 
 # Adafruit IO Credentials & Sync Interval
 AIO_USERNAME = "Timmy_Chegal"
