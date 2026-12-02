@@ -9,26 +9,28 @@ import adafruit_dht
 import adafruit_ads7830.ads7830 as ADC
 from adafruit_ads7830.analog_in import AnalogIn
 
+# ==========================================
 # CONFIGURATION & PIN MAPPING
+# ==========================================
 DB_FILE = "hydroponics.db"
-POLL_INTERVAL_SEC = 2.0
+POLL_INTERVAL_SEC = 5.0
 
 # Adafruit IO Credentials & Sync Interval
 AIO_USERNAME = "Timmy_Chegal"
-AIO_KEY = "aio_xczE47e5aPM5R8CI35rSITRkmt2i"
-CLOUD_INTERVAL_SEC = 15.0  
+AIO_KEY = "aio_ocAr68YqklDzW50U6VTDMyGMkTpz"
+CLOUD_INTERVAL_SEC = 15.0  # Pushes every 15s (stays under 30 writes/min free limit)
 
 # ADS7830 Channel Assignments
-CH_THERMISTOR = 0 
-CH_LIGHT = 1 
-CH_POWER = 2 
+CH_THERMISTOR = 0  # A0: NTC Thermistor divider
+CH_LIGHT = 1       # A1: Photoresistor (LDR) divider
+CH_POWER = 2       # A2: Simulated mains power sense divider
 
 # Electrical & Thermistor Constants
 VCC = 3.3
-R_FIXED = 10000.0 
-R0 = 10000.0 
-T0 = 298.15
-BETA = 3950.0 
+R_FIXED = 10000.0  # 10k ohm divider resistor
+R0 = 10000.0       # 10k ohm thermistor resistance at 25°C
+T0 = 298.15        # 25°C in Kelvin
+BETA = 3950.0      # NTC Beta constant
 
 # Alert Thresholds (with hysteresis for power rail)
 POWER_FAIL_V = 0.9
@@ -38,7 +40,9 @@ WATER_TEMP_MIN_C = 16.0
 AIR_TEMP_MAX_C = 30.0
 HUMIDITY_MIN_PCT = 40.0
 
+# ==========================================
 # HARDWARE INITIALIZATION
+# ==========================================
 i2c = busio.I2C(board.SCL, board.SDA)
 adc = ADC.ADS7830(i2c)
 
@@ -48,24 +52,30 @@ chan_power = AnalogIn(adc, CH_POWER)
 
 dht = adafruit_dht.DHT11(board.D4)
 
+# ==========================================
 # SENSOR HELPER FUNCTIONS
+# ==========================================
 def read_voltage(channel):
     return (channel.value / 65535.0) * VCC
 
 def read_light_pct():
     v = read_voltage(chan_light)
+    # Assumes 3.3V -> LDR -> A1 -> 10k -> GND (brighter light = higher voltage)
     pct = (v / VCC) * 100.0
     return round(max(0.0, min(100.0, pct)), 1)
 
 def read_water_temp_c():
     v = read_voltage(chan_therm)
     if v <= 0.05 or v >= (VCC - 0.05):
-        return None 
+        return None  # Open or shorted sensor protection
+    # Assumes 3.3V -> Thermistor -> A0 -> 10k -> GND
+    # (If warming the thermistor makes temp go DOWN, swap to: r_therm = R_FIXED * v / (VCC - v))
     r_therm = R_FIXED * (VCC - v) / v
     temp_k = 1.0 / ((1.0 / T0) + (1.0 / BETA) * math.log(r_therm / R0))
     return round(temp_k - 273.15, 2)
 
 def read_dht11():
+    # Retry up to 3 times if DHT-11 throws a checksum error
     for _ in range(3):
         try:
             temp = dht.temperature
@@ -76,7 +86,9 @@ def read_dht11():
             time.sleep(0.5)
     return None, None
 
+# ==========================================
 # CLOUD SYNC (ADAFRUIT IO)
+# ==========================================
 def publish_feed(feed_key, value):
     if value is None:
         return
@@ -96,7 +108,18 @@ def publish_to_cloud(air_temp, humidity, water_temp, light_pct, power_ok):
     publish_feed("light", light_pct)
     publish_feed("power-ok", int(power_ok))
 
+# ==========================================
 # DATABASE & EVENT LOGGING
+# ==========================================
+
+def is_logging_enabled():
+    conn = sqlite3.connect(DB_FILE, timeout=10.0)
+    cursor = conn.cursor()
+    cursor.execute("SELECT value FROM settings WHERE key = 'logging_enabled'")
+    row = cursor.fetchone()
+    conn.close()
+    return bool(row[0]) if row else True
+
 def log_reading(ts, air_temp, humidity, water_temp, light_pct, power_v, power_ok):
     conn = sqlite3.connect(DB_FILE, timeout=10.0)
     cursor = conn.cursor()
@@ -119,7 +142,9 @@ def log_event(ts, event_type, severity, message):
     conn.close()
     print(f"  [EVENT - {severity}] {event_type}: {message}")
 
+# ==========================================
 # MAIN LOGGING LOOP
+# ==========================================
 def main():
     power_ok = True
     temp_alert_active = False
