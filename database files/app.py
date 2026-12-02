@@ -19,16 +19,14 @@ def index():
 
 @app.route("/api/data")
 def api_data():
-    # Fetch last 40 readings for historical charts
     rows = query_db("""
         SELECT timestamp, air_temp_c, humidity_pct, water_temp_c, light_pct, power_voltage, power_ok
         FROM sensor_readings
-        ORDER BY id DESC LIMIT 80
+        ORDER BY id DESC LIMIT 40
     """)
     history = [dict(r) for r in reversed(rows)]
     latest = history[-1] if history else None
 
-    # Fetch last 10 events/alerts
     event_rows = query_db("""
         SELECT timestamp, event_type, severity, message
         FROM event_log
@@ -36,11 +34,40 @@ def api_data():
     """)
     events = [dict(e) for e in event_rows]
 
+    setting = query_db("SELECT value FROM settings WHERE key = 'logging_enabled'", one=True)
+    logging_enabled = bool(setting["value"]) if setting else True
+
+    count_row = query_db("SELECT COUNT(*) AS cnt FROM sensor_readings", one=True)
+    total_rows = count_row["cnt"] if count_row else 0
+
     return jsonify({
         "latest": latest,
         "history": history,
-        "events": events
+        "events": events,
+        "logging_enabled": logging_enabled,
+        "total_rows": total_rows
     })
+
+@app.route("/api/toggle_logging", methods=["POST"])
+def toggle_logging():
+    conn = sqlite3.connect(DB_FILE, timeout=10.0)
+    cur = conn.cursor()
+    cur.execute("UPDATE settings SET value = 1 - value WHERE key = 'logging_enabled'")
+    conn.commit()
+    cur.execute("SELECT value FROM settings WHERE key = 'logging_enabled'")
+    new_val = bool(cur.fetchone()[0])
+    conn.close()
+    return jsonify({"logging_enabled": new_val})
+
+@app.route("/api/clear_db", methods=["POST"])
+def clear_db():
+    conn = sqlite3.connect(DB_FILE, timeout=10.0)
+    cur = conn.cursor()
+    cur.execute("DELETE FROM sensor_readings")
+    cur.execute("DELETE FROM event_log")
+    conn.commit()
+    conn.close()
+    return jsonify({"status": "cleared"})
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=False)
