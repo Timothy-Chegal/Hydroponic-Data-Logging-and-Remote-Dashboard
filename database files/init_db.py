@@ -6,10 +6,10 @@ def init_db():
     conn = sqlite3.connect(DB_FILE)
     cursor = conn.cursor()
 
-    # Enable Write-Ahead Logging for concurrent reads (Flask) + writes (logger.py)
+    # enabling logging for flask to read and logger.py to write
     cursor.execute("PRAGMA journal_mode=WAL;")
 
-    # Table 1: Periodic telemetry readings
+    # periodic data readings
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS sensor_readings (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -23,7 +23,7 @@ def init_db():
     );
     """)
 
-    # Table 2: Asynchronous threshold and power-loss events
+    # events
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS event_log (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
