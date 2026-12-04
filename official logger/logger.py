@@ -14,7 +14,7 @@ POLL_INTERVAL_SEC = 5.0
 
 # Adafruit IO credentials
 AIO_USERNAME = "Timmy_Chegal"
-AIO_KEY = "aio_ocAr68YqklDzW50U6VTDMyGMkTpz"
+AIO_KEY = "aio_wAaT65OWBdIpn11a6ox4nXBUdacG"
 CLOUD_INTERVAL_SEC = 15.0 # pushes every 15s (adafruit IO free plan limit)
 
 # ADS7830 Channel Assignments
