@@ -13,10 +13,12 @@ def query_db(query, args=(), one=False):
     conn.close()
     return (rv[0] if rv else None) if one else rv
 
+# index.html is the html code for the local flask dashboard
 @app.route("/")
 def index():
     return render_template("index.html")
 
+# data being displayed
 @app.route("/api/data")
 def api_data():
     rows = query_db("""
@@ -48,6 +50,7 @@ def api_data():
         "total_rows": total_rows
     })
 
+# toggle data logging
 @app.route("/api/toggle_logging", methods=["POST"])
 def toggle_logging():
     conn = sqlite3.connect(DB_FILE, timeout=10.0)
@@ -59,6 +62,7 @@ def toggle_logging():
     conn.close()
     return jsonify({"logging_enabled": new_val})
 
+# clear dashboard and database
 @app.route("/api/clear_db", methods=["POST"])
 def clear_db():
     conn = sqlite3.connect(DB_FILE, timeout=10.0)
@@ -69,5 +73,6 @@ def clear_db():
     conn.close()
     return jsonify({"status": "cleared"})
 
+# go to http://localhost:5000 to access local flask dashboard
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=False)
